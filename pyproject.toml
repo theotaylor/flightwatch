@@ -1,0 +1,20 @@
+[project]
+name = "flightwatch"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "theotaylor", email = "16749215+theotaylor@users.noreply.github.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "fast-flights>=3.1.0",
+    "typing-extensions>=4.16.0",
+]
+
+[project.scripts]
+flightwatch = "flightwatch:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"

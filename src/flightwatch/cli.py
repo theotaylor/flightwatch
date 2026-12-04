@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 
 from .config import load_trip
+from .history import History, compare_plans, fare_drops
 from .planner import diverse, plan_trip
-from .report import render
+from .report import render, render_changes
 from .scan import jobs_for, run_scan
 from .store import Store
 
@@ -32,8 +33,30 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--db")
     pp.add_argument("--top", type=int, default=5)
 
+    cp = sub.add_parser("check", help="compare today's plans and fares with the last check")
+    cp.add_argument("trip")
+    cp.add_argument("--db")
+    cp.add_argument("--top", type=int, default=5)
+    cp.add_argument("--no-save", action="store_true", help="do not record this check")
+
     args = ap.parse_args(argv)
     trip = load_trip(args.trip)
+
+    if args.cmd == "check":
+        store = Store(_db_path(args.trip, args.db))
+        history = History(store)
+        top = diverse(plan_trip(trip, store.latest), max(args.top, trip.alerts.top_n))
+        prev = history.last_run(trip)
+        changes = compare_plans(trip, prev, top)
+        if prev is not None:
+            changes += fare_drops(trip, store)
+        if not args.no_save:
+            history.save_run(trip, top)
+        store.close()
+        print(render_changes(changes))
+        print()
+        print(render(trip, top[: args.top]))
+        return 0
 
     if args.cmd == "scan":
         jobs = jobs_for(trip)

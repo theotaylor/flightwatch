@@ -50,6 +50,17 @@ class OddHours:
 
 
 @dataclass(frozen=True)
+class Alerts:
+    """When a check counts as a change worth telling someone about."""
+
+    min_drop_dollars: int = 25     # best plan is at least this much cheaper...
+    min_drop_percent: float = 5    # ...or at least this percent cheaper (the larger wins)
+    top_n: int = 3                 # a new plan entering the top N is a change
+    fare_drop_dollars: int = 40    # one route/date fell to a new low by at least this much
+    max_fare_drops: int = 10
+
+
+@dataclass(frozen=True)
 class Trip:
     name: str
     earliest_departure: date
@@ -61,6 +72,7 @@ class Trip:
     travelers: tuple[Traveler, ...]
     limits: Limits = field(default_factory=Limits)
     odd_hours: OddHours = field(default_factory=OddHours)
+    alerts: Alerts = field(default_factory=Alerts)
     bag_warning_airlines: tuple[str, ...] = ()
     scan_delay_seconds: float = 1.0
     scan_max_age_hours: float = 20
@@ -122,6 +134,7 @@ def load_trip(path: str | Path) -> Trip:
         travelers=travelers,
         limits=Limits(**raw.get("limits", {})),
         odd_hours=OddHours(**raw.get("odd_hours", {})),
+        alerts=Alerts(**raw.get("alerts", {})),
         bag_warning_airlines=tuple(raw.get("bag_warning_airlines", [])),
         scan_delay_seconds=float(scan.get("delay_seconds", 1.0)),
         scan_max_age_hours=float(scan.get("max_age_hours", 20)),

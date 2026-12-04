@@ -98,9 +98,12 @@ class Store:
         ).fetchone()
         if row is None:
             return None
+        return self.itineraries(row[0])
+
+    def itineraries(self, search_id: int) -> list[Itinerary]:
         rows = self.db.execute(
             "SELECT price, airlines, segments FROM itineraries WHERE search_id=? ORDER BY price",
-            (row[0],),
+            (search_id,),
         ).fetchall()
         return [
             Itinerary(price, tuple(json.loads(a)), tuple(_seg_from_json(s) for s in json.loads(segs)))

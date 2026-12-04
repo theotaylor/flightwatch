@@ -31,6 +31,21 @@ def _leg(c: Choice, trip: Trip) -> str:
     )
 
 
+def render_changes(changes) -> str:
+    alerts = [c for c in changes if c.severity == "alert"]
+    infos = [c for c in changes if c.severity != "alert"]
+    if not changes:
+        return "No changes since the last check."
+    lines = [f"Changes since the last check: {len(alerts)} alert(s), {len(infos)} note(s)"]
+    lines += [f"  ! {c.message}" for c in alerts]
+    lines += [f"  - {c.message}" for c in infos]
+    return "\n".join(lines)
+
+
+def has_alerts(changes) -> bool:
+    return any(c.severity == "alert" for c in changes)
+
+
 def render(trip: Trip, plans: list[GroupPlan]) -> str:
     stop = trip.group_stop.name if trip.group_stop else ""
     lines = [f"# {trip.name}", ""]

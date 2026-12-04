@@ -4,7 +4,7 @@ A free, reusable flight-price watcher for group trips. It reads Google Flights,
 keeps a price history, and finds the cheapest way for several travelers — each
 with their own dates and home airport — to meet up.
 
-Status: **Phase 2 — trip config, scan and plan.** Change detection and email are next.
+Status: **Phase 3 — change detection.** Email recap and scheduling are next.
 
 ## How it works
 
@@ -18,6 +18,10 @@ Status: **Phase 2 — trip config, scan and plan.** Change detection and email a
    stop first or last), stop start date and stop length, it picks the cheapest
    valid flights for each traveler (ticket + ground transfer), then ranks plans by
    group total.
+4. **`check`** compares today's plans and fares with the last check and saves
+   today's as the new reference. It reports a cheaper best plan (by `$25` or
+   `5%`, whichever is larger), a new plan in the top 3, and any route/date that
+   fell to a new low by at least `$40`. Thresholds are in the trip file.
 
 One-way prices are searched once per route and date, and every traveler's plan is
 built from the same table, so adding a traveler costs no extra searches.
@@ -27,6 +31,7 @@ uv sync
 uv run flightwatch scan trips/mexico-2027.yaml --dry-run   # how many searches
 uv run flightwatch scan trips/mexico-2027.yaml             # collect prices
 uv run flightwatch plan trips/mexico-2027.yaml --top 5     # best group plans
+uv run flightwatch check trips/mexico-2027.yaml            # what changed since last check
 uv run pytest
 ```
 

@@ -5,12 +5,13 @@ keeps a price history, and (later) emails a recap only when better options appea
 
 Status: **Phase 1 — data source.** The scanner, trip config, history and email are next.
 
-## Data sources
+## Data source
 
-| Source | How | Speed | Use |
-|---|---|---|---|
-| `HtmlSource` | One page request via [fast-flights](https://github.com/AWeirdDev/fast-flights); parses both result lists embedded in the page | ~1 s | Wide scan |
-| `BrowserSource` | Headless Chromium (Playwright) loads the page and reads the full result list | ~6 s | Spot checks of the cheapest dates |
+`HtmlSource` makes one page request (~1 s) via
+[fast-flights](https://github.com/AWeirdDev/fast-flights) and parses both result
+lists embedded in the page (fast-flights itself reads only one). In a live check
+against a headless browser that read the full result list, it found the same
+cheapest option in 9 of 9 searches.
 
 Search by **airport code**. A city can have several airports — for Mexico City,
 search both `MEX` and `NLU` (Felipe Ángeles), where some low-cost carriers land.
@@ -19,9 +20,7 @@ search both `MEX` and `NLU` (Felipe Ángeles), where some low-cost carriers land
 
 ```sh
 uv sync
-uv run playwright install chromium
 uv run pytest
-uv run python scripts/compare_sources.py   # live comparison of both sources
 ```
 
 ## Note

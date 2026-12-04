@@ -1,13 +1,10 @@
 """Parse Google Flights result payloads.
 
-Google Flights sends results as nested JSON arrays in two places:
-
-* the first HTML page, inside ``<script class="ds:1">`` (about 10 options), and
-* ``GetShoppingResults`` responses that the page loads afterwards (the full list).
-
-Both use the same payload layout. Options are in ``payload[2][0]`` ("top
-flights") and ``payload[3][0]`` ("other flights"). Field positions come from
-the fast-flights project (https://github.com/AWeirdDev/fast-flights).
+The first HTML page embeds results as nested JSON arrays inside
+``<script class="ds:1">``. Options are in ``payload[2][0]`` ("top flights")
+and ``payload[3][0]`` ("other flights"); fast-flights reads only the second
+list, so this parser reads both. Field positions come from the fast-flights
+project (https://github.com/AWeirdDev/fast-flights).
 """
 
 from __future__ import annotations
@@ -79,25 +76,6 @@ def payload_from_html(html: str) -> list | None:
     if data.endswith("errorHasStatus: true"):
         return None
     return json.loads(data)
-
-
-def payloads_from_rpc(body: str) -> Iterable[list]:
-    """Yield results payloads from a ``GetShoppingResults`` response body.
-
-    The body starts with ``)]}'`` and then has length-prefixed lines. Each JSON
-    line is a list of frames; result frames look like ``["wrb.fr", id, "<json>"]``.
-    """
-    for line in body.splitlines():
-        line = line.strip()
-        if not line.startswith("[["):
-            continue
-        try:
-            frames = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        for frame in frames:
-            if isinstance(frame, list) and len(frame) > 2 and frame[0] == "wrb.fr" and frame[2]:
-                yield json.loads(frame[2])
 
 
 def dedupe(itineraries: Iterable[Itinerary]) -> list[Itinerary]:

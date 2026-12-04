@@ -3,7 +3,7 @@ from datetime import datetime
 from pathlib import Path
 
 from flightwatch.models import Itinerary, Segment
-from flightwatch.parser import dedupe, parse_payload, payloads_from_rpc
+from flightwatch.parser import dedupe, parse_payload
 
 FIXTURE = Path(__file__).parent / "fixtures" / "QRO-BOS-2027-01-28.json"
 
@@ -38,15 +38,6 @@ def test_dedupe_keeps_cheapest_and_sorts():
     out = dedupe(doubled)
     assert len(out) == len({i.key() for i in its})
     assert [i.price for i in out] == sorted(i.price for i in out)
-
-
-def test_rpc_body_framing():
-    payload = load()
-    frame = json.dumps([["wrb.fr", None, json.dumps(payload)]])
-    body = ")]}'\n\n" + str(len(frame)) + "\n" + frame + '\n57\n[["di",128]]\n'
-    payloads = list(payloads_from_rpc(body))
-    assert len(payloads) == 1
-    assert len(parse_payload(payloads[0])) == len(parse_payload(payload))
 
 
 def _seg(a, b, dep, arr, dur):

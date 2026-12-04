@@ -4,7 +4,7 @@ A free, reusable flight-price watcher for group trips. It reads Google Flights,
 keeps a price history, and finds the cheapest way for several travelers — each
 with their own dates and home airport — to meet up.
 
-Status: **Phase 3 — change detection.** Email recap and scheduling are next.
+Status: **Phase 4 — email recap.** Scheduling (GitHub Actions) is next.
 
 ## How it works
 
@@ -34,6 +34,25 @@ uv run flightwatch plan trips/mexico-2027.yaml --top 5     # best group plans
 uv run flightwatch check trips/mexico-2027.yaml            # what changed since last check
 uv run pytest
 ```
+
+## Email recap
+
+`check --email` sends an HTML email (with a plain-text copy) when there is an
+alert, and a summary on the trip's `notify.weekly_summary_day` even without
+changes. `check --html FILE` writes the same report to a file.
+
+Credentials and recipients are environment variables, never in the trip file:
+
+```sh
+cp .env.example .env   # git ignores .env
+# FLIGHTWATCH_SMTP_USER      Gmail address that sends
+# FLIGHTWATCH_SMTP_PASSWORD  Gmail app password (https://myaccount.google.com/apppasswords)
+# FLIGHTWATCH_EMAIL_TO       comma-separated recipients
+uv run flightwatch check trips/mexico-2027.yaml --email
+```
+
+If the email fails, the check is not saved, so the same change is reported again
+next time.
 
 ## Data source
 

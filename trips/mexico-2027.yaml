@@ -65,6 +65,11 @@ alerts:
   fare_drop_near_best: 50   # ...and within $50 of the cheapest fare in that direction
   max_fare_drops: 10
 
+# Email: sent on any alert, plus a summary on this day even without changes.
+# Sender, password and recipients are environment variables (see README), never here.
+notify:
+  weekly_summary_day: Monday
+
 # Fares on these airlines usually include only a personal item.
 bag_warning_airlines: [Arajet, Volaris, Viva Aerobus, VivaAerobus, Spirit, Frontier]
 

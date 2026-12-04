@@ -75,6 +75,7 @@ class Trip:
     odd_hours: OddHours = field(default_factory=OddHours)
     alerts: Alerts = field(default_factory=Alerts)
     bag_warning_airlines: tuple[str, ...] = ()
+    weekly_summary_day: str | None = None   # for example "Monday"; None = alerts only
     scan_delay_seconds: float = 1.0
     scan_max_age_hours: float = 20
 
@@ -137,6 +138,7 @@ def load_trip(path: str | Path) -> Trip:
         odd_hours=OddHours(**raw.get("odd_hours", {})),
         alerts=Alerts(**raw.get("alerts", {})),
         bag_warning_airlines=tuple(raw.get("bag_warning_airlines", [])),
+        weekly_summary_day=(raw.get("notify") or {}).get("weekly_summary_day"),
         scan_delay_seconds=float(scan.get("delay_seconds", 1.0)),
         scan_max_age_hours=float(scan.get("max_age_hours", 20)),
     )

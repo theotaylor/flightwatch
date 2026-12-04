@@ -1,0 +1,57 @@
+# Group trip: mostly San Miguel de Allende, with a shared Mexico City stop.
+# Ground costs/hours are rough per-person estimates (shuttle or bus) — edit freely.
+
+name: Mexico 2027 — San Miguel + Mexico City
+
+window:
+  earliest_departure: 2027-01-08
+  latest_return: 2027-02-28
+
+# Where most of the trip happens, and the airports that can serve it.
+base:
+  name: San Miguel de Allende
+  min_nights: 3
+  airports:          # ground transfer airport <-> base, per person
+    QRO: {hours: 1.0, cost: 35}
+    BJX: {hours: 1.5, cost: 45}
+    NLU: {hours: 3.0, cost: 40}
+    SLP: {hours: 2.75, cost: 35}
+    AGU: {hours: 3.0, cost: 35}
+    MEX: {hours: 4.0, cost: 40}
+    MLM: {hours: 3.5, cost: 40}
+    TLC: {hours: 4.0, cost: 45}
+    GDL: {hours: 4.5, cost: 45}
+
+# A stop that all travelers share, at the start or the end of the trip.
+group_stop:
+  name: Mexico City
+  nights: [2, 4]
+  shapes: [stop_first, stop_last]
+  airports:          # ground transfer airport <-> stop, per person
+    MEX: {hours: 0.75, cost: 15}
+    NLU: {hours: 1.25, cost: 30}
+  transfer_to_base: {hours: 4.0, cost: 40}   # same for everyone; shown, not ranked
+
+travelers:
+  - name: Theo
+    home: [BOS]
+    trip_days: [12, 21]
+  - name: Dev
+    home: [BOS]
+    trip_days: [7, 9]
+  - name: Shane
+    home: [BOS]
+    trip_days: [7, 9]
+
+limits:
+  max_flight_hours: 14        # airport to airport, including layovers
+  max_layover_hours: 5
+  allow_overnight_layover: false
+  max_stops: 2
+
+# Fares on these airlines usually include only a personal item.
+bag_warning_airlines: [Arajet, Volaris, Viva Aerobus, VivaAerobus, Spirit, Frontier]
+
+scan:
+  delay_seconds: 1.0
+  max_age_hours: 20

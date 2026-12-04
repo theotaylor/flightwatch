@@ -1,9 +1,34 @@
 # flightwatch
 
 A free, reusable flight-price watcher for group trips. It reads Google Flights,
-keeps a price history, and (later) emails a recap only when better options appear.
+keeps a price history, and finds the cheapest way for several travelers — each
+with their own dates and home airport — to meet up.
 
-Status: **Phase 1 — data source.** The scanner, trip config, history and email are next.
+Status: **Phase 2 — trip config, scan and plan.** Change detection and email are next.
+
+## How it works
+
+1. **Describe a trip** in a YAML file (`trips/mexico-2027.yaml` is an example):
+   the date window, the base and the airports that serve it (with ground time and
+   cost), an optional shared stop (for example, two nights in Mexico City at the
+   start or the end), the travelers, and travel-time limits.
+2. **`scan`** searches one-way flights for every home airport, destination airport
+   and date, and stores every result in SQLite. Fresh results are skipped.
+3. **`plan`** combines the stored flights into group plans. For each shape (shared
+   stop first or last), stop start date and stop length, it picks the cheapest
+   valid flights for each traveler (ticket + ground transfer), then ranks plans by
+   group total.
+
+One-way prices are searched once per route and date, and every traveler's plan is
+built from the same table, so adding a traveler costs no extra searches.
+
+```sh
+uv sync
+uv run flightwatch scan trips/mexico-2027.yaml --dry-run   # how many searches
+uv run flightwatch scan trips/mexico-2027.yaml             # collect prices
+uv run flightwatch plan trips/mexico-2027.yaml --top 5     # best group plans
+uv run pytest
+```
 
 ## Data source
 
@@ -16,12 +41,10 @@ cheapest option in 9 of 9 searches.
 Search by **airport code**. A city can have several airports — for Mexico City,
 search both `MEX` and `NLU` (Felipe Ángeles), where some low-cost carriers land.
 
-## Setup
+## Limits
 
-```sh
-uv sync
-uv run pytest
-```
+- One-way tickets only for now. A round trip on one airline is sometimes cheaper.
+- Flight times are airport to airport; ground time is shown separately.
 
 ## Note
 

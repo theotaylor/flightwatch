@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from flightwatch!")
+"""flightwatch: free, reusable flight-price watcher for group trips."""

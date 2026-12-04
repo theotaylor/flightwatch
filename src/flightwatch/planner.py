@@ -1,18 +1,23 @@
 """Combine one-way flights into the cheapest group plans.
 
-A plan has a shape, a start date and a length for the shared group stop:
+A plan has a shape, a start date and a length (nights) for the shared group
+stop. The stop is the first or the last part of everyone's trip:
 
-* ``stop_first``: everyone flies into a stop airport and arrives by the first
-  stop night. After the stop, the group goes to the base. Each traveler flies
-  home from any base airport, at least ``base_min_nights`` after the stop.
-* ``stop_last``: each traveler flies into any base airport, at least
-  ``base_min_nights`` before the stop. Everyone flies home from a stop airport
-  on or after the day the stop ends.
+* ``stop_first``: a traveler flies into a stop airport 0-1 days before the
+  stop starts (landing by the first night), or arrives early at the base and
+  travels to the stop. After the stop, everyone goes to the base. Each traveler
+  flies home from a base airport at least ``base_min_nights`` after the stop.
+* ``stop_last``: a traveler flies into a base airport at least
+  ``base_min_nights`` before the stop. After the stop, a traveler flies home
+  from a stop airport on the day the stop ends, or goes back to the base and
+  flies home later from a base airport.
 
 Each traveler's trip length (return date minus departure date) must be in
-their ``trip_days`` range. Cost = ticket price + ground transfer for that
-airport. Travelers buy separate tickets, so each traveler is optimized
-independently for a given stop; the group total is the sum.
+their ``trip_days`` range. Cost = ticket + ground transfer (+ an extra
+base<->stop transfer for an early or late base visit) + a hotel night when a
+long ground transfer meets a late landing or an early flight. Travelers buy
+separate tickets, so each traveler is optimized independently for a given
+stop; the group total is the sum.
 """
 
 from __future__ import annotations
@@ -21,7 +26,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from .config import Ground, Limits, Traveler, Trip
+from .config import Ground, Limits, OddHours, Traveler, Trip
 from .models import Itinerary
 
 Fetch = Callable[[str, str, date], "list[Itinerary] | None"]
@@ -33,10 +38,12 @@ class Choice:
     airport: str
     itinerary: Itinerary
     ground: Ground
+    hotel: int = 0
+    note: str = ""
 
     @property
     def cost(self) -> int:
-        return self.itinerary.price + self.ground.cost
+        return self.itinerary.price + self.ground.cost + self.hotel
 
 
 @dataclass(frozen=True)
@@ -53,6 +60,10 @@ class TravelerPlan:
     def days(self) -> int:
         return (self.ret.date - self.out.date).days
 
+    @property
+    def flight_minutes(self) -> int:
+        return self.out.itinerary.total_min + self.ret.itinerary.total_min
+
 
 @dataclass(frozen=True)
 class GroupPlan:
@@ -67,7 +78,24 @@ class GroupPlan:
 
     @property
     def stop_end(self) -> date | None:
+        """The day everyone leaves the stop."""
         return self.stop_start + timedelta(days=self.stop_nights) if self.stop_start else None
+
+
+@dataclass(frozen=True)
+class OutRule:
+    airports: dict[str, Ground]
+    depart_from: date
+    arrive_by: date
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class RetRule:
+    airports: dict[str, Ground]
+    depart_from: date
+    depart_to: date
+    note: str = ""
 
 
 def acceptable(it: Itinerary, limits: Limits) -> bool:
@@ -80,6 +108,16 @@ def acceptable(it: Itinerary, limits: Limits) -> bool:
     return not (it.overnight and not limits.allow_overnight_layover)
 
 
+def hotel_night(it: Itinerary, ground: Ground, odd: OddHours, outbound: bool) -> int:
+    if ground.hours < odd.min_ground_hours:
+        return 0
+    if outbound and it.arrival.hour >= odd.late_arrival_hour:
+        return odd.hotel_cost
+    if not outbound and it.departure.hour < odd.early_departure_hour:
+        return odd.hotel_cost
+    return 0
+
+
 class FlightTable:
     """Cheapest acceptable flight per (direction, date, airport) for one traveler.
 
@@ -89,104 +127,102 @@ class FlightTable:
 
     def __init__(self, trip: Trip, traveler: Traveler, fetch: Fetch):
         self.trip = trip
-        self.out_any: dict[tuple[date, str], Itinerary] = {}
-        self.out_same_day: dict[tuple[date, str], Itinerary] = {}
-        self.ret: dict[tuple[date, str], Itinerary] = {}
+        self.out_any: dict[tuple[date, str], list[Itinerary]] = {}
+        self.out_same_day: dict[tuple[date, str], list[Itinerary]] = {}
+        self.ret: dict[tuple[date, str], list[Itinerary]] = {}
         self._cache: dict = {}
         for d in trip.dates:
             for airport in trip.destinations:
                 for home in traveler.home:
                     for it in fetch(home, airport, d) or []:
-                        if not acceptable(it, trip.limits):
-                            continue
-                        self._keep(self.out_any, (d, airport), it)
-                        if it.arrival.date() <= d:
-                            self._keep(self.out_same_day, (d, airport), it)
+                        if acceptable(it, trip.limits):
+                            self.out_any.setdefault((d, airport), []).append(it)
+                            if it.arrival.date() <= d:
+                                self.out_same_day.setdefault((d, airport), []).append(it)
                     for it in fetch(airport, home, d) or []:
                         if acceptable(it, trip.limits):
-                            self._keep(self.ret, (d, airport), it)
+                            self.ret.setdefault((d, airport), []).append(it)
 
-    @staticmethod
-    def _keep(table: dict, key, it: Itinerary) -> None:
-        cur = table.get(key)
-        if cur is None or (it.price, it.total_min) < (cur.price, cur.total_min):
-            table[key] = it
-
-    def best_out(self, d: date, airports: dict[str, Ground], arrive_by: date) -> Choice | None:
-        """Cheapest outbound on date ``d`` that lands no later than ``arrive_by``."""
-        if d > arrive_by:
+    def best_out(self, d: date, rule: OutRule) -> Choice | None:
+        """Cheapest outbound on date ``d`` that lands no later than ``rule.arrive_by``."""
+        if d > rule.arrive_by:
             return None
-        table = self.out_same_day if d == arrive_by else self.out_any
-        return self._best(table, d, airports)
+        table = self.out_same_day if d == rule.arrive_by else self.out_any
+        return self._best(table, d, rule.airports, rule.note, outbound=True)
 
-    def best_ret(self, d: date, airports: dict[str, Ground]) -> Choice | None:
-        return self._best(self.ret, d, airports)
+    def best_ret(self, d: date, rule: RetRule) -> Choice | None:
+        return self._best(self.ret, d, rule.airports, rule.note, outbound=False)
 
-    def _best(self, table: dict, d: date, airports: dict[str, Ground]) -> Choice | None:
+    def _best(self, table, d, airports, note, outbound) -> Choice | None:
         # The same few airport sets are asked for many times; ids are stable for a run.
         key = (id(table), d, id(airports))
         if key not in self._cache:
-            self._cache[key] = self._compute_best(table, d, airports)
+            best = None
+            for code, ground in airports.items():
+                for it in table.get((d, code), []):
+                    hotel = hotel_night(it, ground, self.trip.odd_hours, outbound)
+                    c = Choice(d, code, it, ground, hotel, note)
+                    if best is None or (c.cost, it.total_min) < (best.cost, best.itinerary.total_min):
+                        best = c
+            self._cache[key] = best
         return self._cache[key]
 
-    @staticmethod
-    def _compute_best(table: dict, d: date, airports: dict[str, Ground]) -> Choice | None:
-        best = None
-        for code, ground in airports.items():
-            it = table.get((d, code))
-            if it is None:
-                continue
-            c = Choice(d, code, it, ground)
-            if best is None or (c.cost, it.total_min) < (best.cost, best.itinerary.total_min):
-                best = c
-        return best
+
+def _days(a: date, b: date):
+    while a <= b:
+        yield a
+        a += timedelta(days=1)
 
 
-def best_for_traveler(
-    table: FlightTable, traveler: Traveler, trip: Trip, *,
-    out_airports: dict[str, Ground], arrive_by: date,
-    ret_airports: dict[str, Ground], ret_from: date,
-) -> TravelerPlan | None:
+def best_for_traveler(table: FlightTable, traveler: Traveler, trip: Trip,
+                      outs: list[OutRule], rets: list[RetRule]) -> TravelerPlan | None:
     lo, hi = traveler.trip_days
     best: TravelerPlan | None = None
-    d = trip.earliest_departure
-    while d <= arrive_by:
-        out = table.best_out(d, out_airports, arrive_by)
-        if out is not None:
-            first = max(ret_from, d + timedelta(days=lo))
-            last = min(trip.latest_return, d + timedelta(days=hi))
-            r = first
-            while r <= last:
-                ret = table.best_ret(r, ret_airports)
-                if ret is not None:
+    for orule in outs:
+        for d in _days(max(trip.earliest_departure, orule.depart_from), orule.arrive_by):
+            out = table.best_out(d, orule)
+            if out is None:
+                continue
+            for rrule in rets:
+                first = max(rrule.depart_from, d + timedelta(days=lo))
+                last = min(rrule.depart_to, trip.latest_return, d + timedelta(days=hi))
+                for r in _days(first, last):
+                    ret = table.best_ret(r, rrule)
+                    if ret is None:
+                        continue
                     plan = TravelerPlan(traveler.name, out, ret)
-                    if best is None or plan.cost < best.cost:
+                    if best is None or (plan.cost, plan.flight_minutes) < (best.cost, best.flight_minutes):
                         best = plan
-                r += timedelta(days=1)
-        d += timedelta(days=1)
     return best
+
+
+def _plus(airports: dict[str, Ground], extra: Ground) -> dict[str, Ground]:
+    return {k: Ground(g.hours, g.cost + extra.cost) for k, g in airports.items()}
 
 
 def plan_trip(trip: Trip, fetch: Fetch) -> list[GroupPlan]:
     """All feasible group plans, cheapest first."""
     tables = {t.name: FlightTable(trip, t, fetch) for t in trip.travelers}
-    plans: list[GroupPlan] = []
     gs = trip.group_stop
-    base_gap = timedelta(days=trip.base_min_nights)
+    one_day = timedelta(days=1)
+    gap = timedelta(days=trip.base_min_nights)
 
     if gs is None:
         members = []
         for t in trip.travelers:
             p = best_for_traveler(
-                tables[t.name], t, trip, out_airports=trip.base_airports,
-                arrive_by=trip.latest_return, ret_airports=trip.base_airports,
-                ret_from=trip.earliest_departure,
+                tables[t.name], t, trip,
+                [OutRule(trip.base_airports, trip.earliest_departure, trip.latest_return)],
+                [RetRule(trip.base_airports, trip.earliest_departure, trip.latest_return)],
             )
             if p is None:
                 return []
             members.append(p)
         return [GroupPlan(None, None, 0, tuple(members))]
 
+    # An early or late base visit adds one more base<->stop transfer.
+    base_plus_transfer = _plus(trip.base_airports, gs.transfer_to_base)
+    plans: list[GroupPlan] = []
     for shape in gs.shapes:
         for start in trip.dates:
             for nights in range(gs.nights[0], gs.nights[1] + 1):
@@ -194,21 +230,24 @@ def plan_trip(trip: Trip, fetch: Fetch) -> list[GroupPlan]:
                 if end > trip.latest_return:
                     continue
                 if shape == "stop_first":
-                    kw = {"out_airports": gs.airports, "arrive_by": start,
-                              "ret_airports": trip.base_airports, "ret_from": end + base_gap}
+                    outs = [OutRule(gs.airports, start - one_day, start),
+                            OutRule(base_plus_transfer, trip.earliest_departure, start - one_day,
+                                    note="arrives early at base")]
+                    rets = [RetRule(trip.base_airports, end + gap, trip.latest_return)]
                 else:
-                    kw = {"out_airports": trip.base_airports, "arrive_by": start - base_gap,
-                              "ret_airports": gs.airports, "ret_from": end}
+                    outs = [OutRule(trip.base_airports, trip.earliest_departure, start - gap)]
+                    rets = [RetRule(gs.airports, end, end),
+                            RetRule(base_plus_transfer, end + one_day, trip.latest_return,
+                                    note="stays late at base")]
                 members = []
                 for t in trip.travelers:
-                    p = best_for_traveler(tables[t.name], t, trip, **kw)
+                    p = best_for_traveler(tables[t.name], t, trip, outs, rets)
                     if p is None:
                         break
                     members.append(p)
                 else:
                     plans.append(GroupPlan(shape, start, nights, tuple(members)))
-    plans.sort(key=lambda p: (p.cost, sum(t.out.itinerary.total_min + t.ret.itinerary.total_min
-                                          for t in p.travelers)))
+    plans.sort(key=lambda p: (p.cost, sum(t.flight_minutes for t in p.travelers)))
     return plans
 
 

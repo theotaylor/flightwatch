@@ -49,6 +49,13 @@ limits:
   allow_overnight_layover: false
   max_stops: 2
 
+# Add a hotel night when a long ground transfer meets a late landing or an early flight.
+odd_hours:
+  late_arrival_hour: 21
+  early_departure_hour: 8
+  min_ground_hours: 2
+  hotel_cost: 60
+
 # Fares on these airlines usually include only a personal item.
 bag_warning_airlines: [Arajet, Volaris, Viva Aerobus, VivaAerobus, Spirit, Frontier]
 

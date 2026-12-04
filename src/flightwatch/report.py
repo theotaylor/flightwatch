@@ -16,11 +16,18 @@ def _hm(minutes: float) -> str:
 def _leg(c: Choice, trip: Trip) -> str:
     it = c.itinerary
     route = " > ".join([it.origin] + [s.to_airport for s in it.segments])
-    warn = " [personal item only?]" if any(a in trip.bag_warning_airlines for a in it.airlines) else ""
+    flags = []
+    if c.note:
+        flags.append(c.note)
+    if c.hotel:
+        flags.append(f"+${c.hotel} hotel night (odd hours + long transfer)")
+    if any(a in trip.bag_warning_airlines for a in it.airlines):
+        flags.append("personal item only?")
+    tail = f" [{'; '.join(flags)}]" if flags else ""
     return (
         f"{c.date:%a %b %d}  ${it.price:<4} {'/'.join(it.airlines):24.24} {route:22} "
         f"{it.departure:%H:%M}->{it.arrival:%H:%M}{'+1' if it.arrival.date() > it.departure.date() else '  '} "
-        f"{_hm(it.total_min):>6} | ground {c.airport} ${c.ground.cost} {c.ground.hours:g}h{warn}"
+        f"{_hm(it.total_min):>6} | ground {c.airport} ${c.ground.cost} {c.ground.hours:g}h{tail}"
     )
 
 

@@ -40,6 +40,16 @@ class Limits:
 
 
 @dataclass(frozen=True)
+class OddHours:
+    """Add a hotel night when a long ground transfer meets a late or early flight."""
+
+    late_arrival_hour: int = 21      # lands at or after this hour
+    early_departure_hour: int = 8    # leaves before this hour
+    min_ground_hours: float = 2.0
+    hotel_cost: int = 60
+
+
+@dataclass(frozen=True)
 class Trip:
     name: str
     earliest_departure: date
@@ -50,6 +60,7 @@ class Trip:
     group_stop: GroupStop | None
     travelers: tuple[Traveler, ...]
     limits: Limits = field(default_factory=Limits)
+    odd_hours: OddHours = field(default_factory=OddHours)
     bag_warning_airlines: tuple[str, ...] = ()
     scan_delay_seconds: float = 1.0
     scan_max_age_hours: float = 20
@@ -110,6 +121,7 @@ def load_trip(path: str | Path) -> Trip:
         group_stop=group_stop,
         travelers=travelers,
         limits=Limits(**raw.get("limits", {})),
+        odd_hours=OddHours(**raw.get("odd_hours", {})),
         bag_warning_airlines=tuple(raw.get("bag_warning_airlines", [])),
         scan_delay_seconds=float(scan.get("delay_seconds", 1.0)),
         scan_max_age_hours=float(scan.get("max_age_hours", 20)),

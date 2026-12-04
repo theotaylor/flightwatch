@@ -4,3 +4,4 @@ __pycache__/
 .env
 data/*.sqlite
 .DS_Store
+.claude/

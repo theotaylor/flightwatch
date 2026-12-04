@@ -97,6 +97,13 @@ def test_small_fare_drop_ignored(store):
     assert fare_drops(trip(fare_drop_dollars=40), store) == []
 
 
+def test_fare_drop_ignored_when_far_above_best_fare_that_direction(store):
+    _scan(store, [482, 434], o="GDL", d="BOS")           # new low, but...
+    _scan(store, [294], o="QRO", d="BOS")                # ...another return is much cheaper
+    assert fare_drops(trip(fare_drop_dollars=40, fare_drop_near_best=50), store) == []
+    assert kinds(fare_drops(trip(fare_drop_dollars=40, fare_drop_near_best=200), store)) == ["fare_drop"]
+
+
 def test_fare_drop_must_be_a_new_low(store):
     _scan(store, [300, 200, 250, 205])
     assert fare_drops(trip(fare_drop_dollars=40), store) == []

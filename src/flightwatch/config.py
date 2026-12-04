@@ -56,7 +56,8 @@ class Alerts:
     min_drop_dollars: int = 25     # best plan is at least this much cheaper...
     min_drop_percent: float = 5    # ...or at least this percent cheaper (the larger wins)
     top_n: int = 3                 # a new plan entering the top N is a change
-    fare_drop_dollars: int = 40    # one route/date fell to a new low by at least this much
+    fare_drop_dollars: int = 40    # one route/date fell to a new low by at least this much...
+    fare_drop_near_best: int = 50  # ...and is within this much of the cheapest fare that direction
     max_fare_drops: int = 10
 
 

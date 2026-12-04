@@ -151,17 +151,30 @@ def fare_drops(trip: Trip, store: Store) -> list[Change]:
                 best = it.price
         return best
 
-    found = []
+    homes = trip.homes
+    latest_by_direction: dict[str, list[int]] = {"out": [], "ret": []}
+    candidates = []
     for (o, d, dep), sids in by_route.items():
+        now = cheapest(sids[-1])
+        if now is None:
+            continue
+        latest_by_direction["out" if o in homes else "ret"].append(now)
         if len(sids) < 2:
             continue
-        now = cheapest(sids[-1])
         earlier = [p for p in (cheapest(s) for s in sids[:-1]) if p is not None]
-        if now is None or not earlier:
+        if not earlier:
             continue
         prev = cheapest(sids[-2]) or min(earlier)
         if now < min(earlier) and prev - now >= a.fare_drop_dollars:
-            found.append((prev - now, o, d, dep, now, prev))
+            candidates.append((prev - now, o, d, dep, now, prev))
+
+    # Only report drops that are close to the best fare in the same direction;
+    # a new low that is still far more expensive than other days is not a better option.
+    best = {k: min(v) for k, v in latest_by_direction.items() if v}
+    found = [
+        c for c in candidates
+        if c[4] <= best["out" if c[1] in homes else "ret"] + a.fare_drop_near_best
+    ]
     found.sort(reverse=True)
     return [
         Change("fare_drop", "alert",

@@ -61,7 +61,8 @@ alerts:
   min_drop_dollars: 25      # best group plan cheaper by at least $25...
   min_drop_percent: 5       # ...or 5%, whichever is larger
   top_n: 3                  # a new plan in the top 3
-  fare_drop_dollars: 40     # one route/date at a new low, at least $40 lower
+  fare_drop_dollars: 40     # one route/date at a new low, at least $40 lower...
+  fare_drop_near_best: 50   # ...and within $50 of the cheapest fare in that direction
   max_fare_drops: 10
 
 # Fares on these airlines usually include only a personal item.

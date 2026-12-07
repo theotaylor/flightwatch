@@ -76,3 +76,4 @@ bag_warning_airlines: [Arajet, Volaris, Viva Aerobus, VivaAerobus, Spirit, Front
 scan:
   delay_seconds: 1.0
   max_age_hours: 20
+  keep_days: 21             # delete searches older than this (keeps the database small)

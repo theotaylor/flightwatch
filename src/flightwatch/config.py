@@ -78,6 +78,7 @@ class Trip:
     weekly_summary_day: str | None = None   # for example "Monday"; None = alerts only
     scan_delay_seconds: float = 1.0
     scan_max_age_hours: float = 20
+    scan_keep_days: int = 21
 
     @property
     def dates(self) -> list[date]:
@@ -141,6 +142,7 @@ def load_trip(path: str | Path) -> Trip:
         weekly_summary_day=(raw.get("notify") or {}).get("weekly_summary_day"),
         scan_delay_seconds=float(scan.get("delay_seconds", 1.0)),
         scan_max_age_hours=float(scan.get("max_age_hours", 20)),
+        scan_keep_days=int(scan.get("keep_days", 21)),
     )
     if trip.latest_return <= trip.earliest_departure:
         raise ValueError("window.latest_return must be after window.earliest_departure")

@@ -4,7 +4,7 @@ A free, reusable flight-price watcher for group trips. It reads Google Flights,
 keeps a price history, and finds the cheapest way for several travelers — each
 with their own dates and home airport — to meet up.
 
-Status: **Phase 4 — email recap.** Scheduling (GitHub Actions) is next.
+[![CI](https://github.com/theotaylor/flightwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/theotaylor/flightwatch/actions/workflows/ci.yml)
 
 ## How it works
 
@@ -53,6 +53,23 @@ uv run flightwatch check trips/mexico-2027.yaml --email
 
 If the email fails, the check is not saved, so the same change is reported again
 next time.
+
+## Running it every day (GitHub Actions)
+
+- **`ci.yml`** runs lint (ruff) and tests (pytest) on every push and pull request.
+- **`daily.yml`** runs every morning (and on demand from the Actions tab). For each
+  file in `trips/`, it scans prices, runs `check --email`, and saves an HTML report.
+  The SQLite price history is kept between runs as a workflow artifact (30 days),
+  restored from the last successful run, so the database never enters git history.
+
+Add three repository secrets (Settings → Secrets and variables → Actions), or
+from a filled-in `.env`:
+
+```sh
+gh secret set -f .env
+```
+
+To start a run now: `gh workflow run daily.yml`.
 
 ## Data source
 

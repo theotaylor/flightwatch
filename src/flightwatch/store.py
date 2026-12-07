@@ -79,6 +79,18 @@ class Store:
                 ],
             )
 
+    def prune(self, keep_days: int, now: datetime | None = None) -> int:
+        """Delete searches older than ``keep_days`` (and their itineraries). Returns rows removed."""
+        cutoff = ((now or _now()) - timedelta(days=keep_days)).isoformat()
+        with self.db:
+            self.db.execute(
+                "DELETE FROM itineraries WHERE search_id IN (SELECT id FROM searches WHERE fetched_at < ?)",
+                (cutoff,),
+            )
+            removed = self.db.execute("DELETE FROM searches WHERE fetched_at < ?", (cutoff,)).rowcount
+        self.db.execute("VACUUM")
+        return removed
+
     def is_fresh(self, origin: str, destination: str, depart: date, max_age_hours: float) -> bool:
         """True if a successful search for this route and date is recent enough."""
         since = (_now() - timedelta(hours=max_age_hours)).isoformat()

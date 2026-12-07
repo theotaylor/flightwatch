@@ -1,0 +1,73 @@
+name: Daily check
+
+on:
+  schedule:
+    # 11:15 UTC = 6:15 AM in Boston (winter). GitHub may start scheduled runs late.
+    - cron: "15 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read          # to download the price history of the previous run
+
+concurrency:
+  group: daily-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync --frozen
+
+      - name: Restore price history from the last successful run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow daily.yml --status success --limit 1 \
+                   --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --name price-history --dir data || echo "No history artifact; starting fresh."
+          else
+            echo "No earlier successful run; starting fresh."
+          fi
+          ls -la data || true
+
+      - name: Scan prices
+        run: |
+          for trip in trips/*.yaml; do
+            uv run flightwatch scan "$trip"
+          done
+
+      - name: Check for changes and email
+        env:
+          FLIGHTWATCH_SMTP_USER: ${{ secrets.FLIGHTWATCH_SMTP_USER }}
+          FLIGHTWATCH_SMTP_PASSWORD: ${{ secrets.FLIGHTWATCH_SMTP_PASSWORD }}
+          FLIGHTWATCH_EMAIL_TO: ${{ secrets.FLIGHTWATCH_EMAIL_TO }}
+        run: |
+          for trip in trips/*.yaml; do
+            name=$(basename "$trip" .yaml)
+            uv run flightwatch check "$trip" --email --html "reports/$name.html"
+          done
+
+      # A failed run keeps its data here, but the next run restores only from the
+      # last *successful* run, so a change whose email failed is reported again.
+      - name: Save price history
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: price-history
+          path: data/
+          retention-days: 30
+
+      - name: Save HTML reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports
+          path: reports/
+          retention-days: 14
+          if-no-files-found: ignore

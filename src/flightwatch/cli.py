@@ -96,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         store = Store(_db_path(args.trip, args.db))
         stats = run_scan(trip, store, force=args.force)
+        stats["pruned"] = store.prune(trip.scan_keep_days)
         store.close()
         print(stats)
         return 1 if stats["errors"] > stats["total"] // 2 else 0
